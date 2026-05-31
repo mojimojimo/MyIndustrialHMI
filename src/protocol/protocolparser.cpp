@@ -10,6 +10,9 @@ ProtocolParser::ProtocolParser(QObject *parent)
     m_ringBuffer.fill('\0');
 }
 
+static std::atomic<size_t> g_frameCount{0};
+static auto g_lastReport = std::chrono::steady_clock::now();
+
 void ProtocolParser::resetRingBuffer()
 {
     m_ringHead = 0;
@@ -162,7 +165,15 @@ void ProtocolParser::processRawData(){
             frame.funcCode = static_cast<quint8>(ringPeek(2));
             frame.payload = ringReadSlice(4, datalen);
             processFrame(frame);
-
+            // 更新
+            g_frameCount++;
+            auto now = std::chrono::steady_clock::now();
+            if (now - g_lastReport >= std::chrono::seconds(5)) {
+                qDebug() << "[统计] 5秒内解析帧数:" << g_frameCount.load()
+                    << "速率:" << g_frameCount.load() / 5.0 << "帧/秒";
+                g_frameCount = 0;
+                g_lastReport = now;
+            }
         } else {
             qDebug() << "校验失败！计算值:" << calSum << " 接收值:" << revSum;
             emit logProtocol("DEBUG", "校验码不符");
